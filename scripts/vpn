@@ -1,9 +1,32 @@
 #!/bin/bash
 
-bold=$(tput bold)
-red=$(tput setaf 1)
-green=$(tput setaf 2)
-reset=$(tput sgr0)
+command=$1
+if [ $# -gt 0 ]; then
+  shift
+fi
+pattern="$*"
+
+if [ -t 1 ]; then
+  bold=$(tput bold)
+  red=$(tput setaf 1)
+  green=$(tput setaf 2)
+  reset=$(tput sgr0)
+
+  notify() {
+    echo "$@"
+  }
+
+else
+  bold='<span weight="bold">'
+  red='<span foreground="#ff8888>'
+  green='<span foreground="#88ff88>'
+  reset='</span>'
+
+  notify() {
+    notify-send -c network "VPN $command $pattern" "$@"
+  }
+
+fi
 
 if [ $# -lt 1 ]; then
   nmcli -c yes --fields type,uuid,name,state connection show | egrep '^\S*(TYPE|vpn|wireguard)'
@@ -12,31 +35,26 @@ fi
 
 IFS=:
 
-command=$1
-if [ $# -gt 0 ]; then
-  shift
-fi
-pattern="$@"
-
 case "$command" in
 
 up | on)
   nmcli --fields type,uuid,name --terse connection show | egrep '^(vpn|wireguard)' | egrep -i "$pattern" |
     while read type uuid name; do
-      echo "${bold}Activating VPN ${green}$name${reset} ..."
+      notify "${bold}Activating VPN ${green}$name${reset} ..."
       nmcli -c yes con up uuid "$uuid"
       exit 3
     done && {
-    echo "No matching VPN connection."
-    exit 2
-  } || {
-    exit 0
-  }
+      notify "No matching VPN connection."
+      exit 2
+    } || {
+      notify "Something strange, actually. <code>$0 $*</code>"
+      exit 0
+    }
   ;;
 down | off)
   nmcli --fields type,uuid,name --terse connection show --active | egrep '^(vpn|wireguard)' | egrep -i "$pattern" |
     while read type uuid name; do
-      echo "${bold}Deactivating VPN ${red}$name${reset} ..."
+      notify "${bold}Deactivating VPN ${red}$name${reset} ..."
       nmcli -c yes con down uuid "$uuid"
     done
   ;;
